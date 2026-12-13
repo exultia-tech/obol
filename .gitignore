@@ -1,0 +1,22 @@
+# Rust build artifacts
+/target/
+**/target/
+
+# SvelteKit / Node
+web/node_modules/
+web/.svelte-kit/
+web/build/
+node_modules/
+
+# Python verification sandbox
+sandbox/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local environment & logs
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

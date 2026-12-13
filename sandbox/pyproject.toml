@@ -1,0 +1,9 @@
+[project]
+name = "obol-sandbox"
+version = "0.1.0"
+description = "Network-isolated untrusted log and image parser sandbox for Obol"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+full = ["pillow", "chardet"]

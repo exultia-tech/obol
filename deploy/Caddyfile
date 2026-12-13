@@ -1,0 +1,29 @@
+{
+	auto_https disable_redirects
+}
+
+:80, :443 {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		-Server
+	}
+
+	@tracker path /announce* /scrape*
+	handle @tracker {
+		reverse_proxy obold:8080
+	}
+
+	@api path /api/* /healthz /metrics /admin/db-key*
+	handle @api {
+		reverse_proxy obold:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

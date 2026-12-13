@@ -1,0 +1,12 @@
+[package]
+name = "obol-tracker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+dashmap.workspace = true
+obol-bencode = { path = "../obol-bencode" }
+serde.workspace = true
+thiserror.workspace = true

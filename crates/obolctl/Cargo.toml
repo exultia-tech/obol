@@ -1,0 +1,14 @@
+[package]
+name = "obolctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+hex.workspace = true
+obol-bencode = { path = "../obol-bencode" }
+reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

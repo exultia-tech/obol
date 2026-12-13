@@ -1,0 +1,107 @@
+services:
+  pg:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: obol
+      POSTGRES_USER: obol
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-dev_only_change_me}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U obol -d obol"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  sandbox:
+    build:
+      context: ./sandbox
+      dockerfile: ../deploy/sandbox.Dockerfile
+    # Hardened isolation: no DB creds, no DB_KEY, non-root, read-only FS
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sandbox-net
+
+  obold:
+    build:
+      context: .
+      dockerfile: deploy/obold.Dockerfile
+    depends_on:
+      pg:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      sandbox:
+        condition: service_started
+    environment:
+      OBOL_ENV: ${OBOL_ENV:-dev}
+      OBOL_BIND: 0.0.0.0:8080
+      OBOL_DATABASE_URL: postgres://obol:${PG_PASSWORD:-dev_only_change_me}@pg:5432/obol
+      OBOL_VALKEY_URL: redis://valkey:6379
+      OBOL_SANDBOX_URL: http://sandbox:9000
+      OBOL_SOURCE_FLAG: ${OBOL_SOURCE_FLAG:-OBOL}
+      OBOL_TRACKER_PUBLIC_URL: ${OBOL_TRACKER_PUBLIC_URL:-https://localhost/announce}
+      OBOL_PASSWORD_PEPPER: ${OBOL_PASSWORD_PEPPER:-dev_pepper_change_in_prod_32bytes}
+      OBOL_HMAC_KEY: ${OBOL_HMAC_KEY:-dev_hmac_key_change_in_prod_32byte}
+      OBOL_SESSION_SECRET: ${OBOL_SESSION_SECRET:-dev_session_secret_change_in_prod}
+      OBOL_IMAGE_HMAC_KEY: ${OBOL_IMAGE_HMAC_KEY:-dev_image_hmac_change_in_prod_32}
+      OBOL_ADMIN_UNLOCK_TOKEN: ${OBOL_ADMIN_UNLOCK_TOKEN:-dev_admin_unlock_token_change_me}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - core-net
+      - sandbox-net
+
+  web:
+    build:
+      context: ./web
+      dockerfile: ../deploy/web.Dockerfile
+    depends_on:
+      - obold
+    environment:
+      ORIGIN: ${OBOL_ORIGIN:-https://localhost}
+      OBOL_API_INTERNAL_URL: http://obold:8080
+    networks:
+      - core-net
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - obold
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      - core-net
+
+networks:
+  core-net:
+    driver: bridge
+  sandbox-net:
+    driver: bridge
+
+volumes:
+  pg-data:
+  caddy-data:
