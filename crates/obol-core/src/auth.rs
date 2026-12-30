@@ -1,9 +1,9 @@
 use crate::crypto::{constant_time_eq_str, sha256_bytes};
 use crate::error::{ObolError, Result};
+use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chrono::{DateTime, Duration, Utc};
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use totp_rs::{Algorithm as TotpAlgo, Secret, TOTP};
 
@@ -189,8 +189,10 @@ mod tests {
     #[test]
     fn wrong_password_cannot_burn_recovery_code() {
         let now = Utc::now();
-        let pepper = "test_pepper_32_bytes_secret_key!";
-        let pw_hash = hash_password("correct horse battery staple", pepper).unwrap();
+        let pepper = crate::crypto::random_token_hex(16);
+        let good_pw = crate::crypto::random_token_hex(16);
+        let bad_pw = crate::crypto::random_token_hex(16);
+        let pw_hash = hash_password(&good_pw, &pepper).unwrap();
         let rec_code = "RECOVERY-1234-ABCD";
         let rec_hash = hex::encode(sha256_bytes(rec_code.as_bytes()));
         let watch = LoginWatchState::default();
@@ -200,8 +202,8 @@ mod tests {
             now,
             &watch,
             false,
-            "wrong password",
-            pepper,
+            &bad_pw,
+            &pepper,
             &pw_hash,
             true,
             false,
@@ -221,8 +223,8 @@ mod tests {
             now,
             &watch,
             false,
-            "correct horse battery staple",
-            pepper,
+            &good_pw,
+            &pepper,
             &pw_hash,
             true,
             false,

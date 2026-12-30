@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import json
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from obol_sandbox.imageguard import UnsafeImageError, sanitize_and_resize
 from obol_sandbox.logparser import parse_verification_log
-from obol_sandbox.ssrf import SsrfBlockedError, validate_public_http_url
+from obol_sandbox.ssrf import SsrfBlockedError, fetch_public_http_bytes
 
 MAX_LOG_BYTES = 2 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -36,12 +35,13 @@ class SandboxHandler(BaseHTTPRequestHandler):
                 return
             try:
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
-                url, _ips = validate_public_http_url(str(payload["url"]))
                 w = int(payload.get("width", 0))
                 h = int(payload.get("height", 0))
-                req = urllib.request.Request(url, headers={"User-Agent": "ObolImageProxy/1.0"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    raw = resp.read(MAX_IMAGE_BYTES + 1)
+                raw = fetch_public_http_bytes(
+                    str(payload["url"]),
+                    max_bytes=MAX_IMAGE_BYTES,
+                    timeout=10,
+                )
                 if len(raw) > MAX_IMAGE_BYTES:
                     self._send_json(413, {"error": "image exceeds max size"})
                     return

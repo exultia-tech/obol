@@ -1,9 +1,10 @@
+import io
 import struct
 import unittest
 
 from obol_sandbox.imageguard import UnsafeImageError, sniff_image_type_and_dims
 from obol_sandbox.logparser import parse_verification_log
-from obol_sandbox.ssrf import SsrfBlockedError, validate_public_http_url
+from obol_sandbox.ssrf import SsrfBlockedError, fetch_public_http_bytes, validate_public_http_url
 
 
 def make_png(width: int, height: int) -> bytes:
@@ -35,6 +36,48 @@ class SandboxTests(unittest.TestCase):
         url, ips = validate_public_http_url("https://cdn.example.org/cover.png", resolver=public_dns)
         self.assertEqual(url, "https://cdn.example.org/cover.png")
         self.assertEqual(ips, ["93.184.216.34"])
+
+        with self.assertRaises(SsrfBlockedError):
+            validate_public_http_url("http://user:pass@93.184.216.34/a.png")
+
+    def test_fetch_pins_resolved_ip_and_blocks_ssrf_redirects(self) -> None:
+        connections: list[tuple[str, int]] = []
+
+        class FakeSocket:
+            def __init__(self, payload: bytes) -> None:
+                self._payload = payload
+                self.sent = b""
+                self.closed = False
+
+            def sendall(self, data: bytes) -> None:
+                self.sent += data
+
+            def makefile(self, mode: str, *args, **kwargs):
+                return io.BytesIO(self._payload)
+
+            def close(self) -> None:
+                self.closed = True
+
+        def public_dns(host, port, type=None):
+            return [(2, 1, 6, "", ("93.184.216.34", port))]
+
+        def fake_connector(addr, timeout=None):
+            connections.append(addr)
+            return FakeSocket(
+                b"HTTP/1.1 302 Found\r\n"
+                b"Location: http://169.254.169.254/latest/meta-data/\r\n"
+                b"Content-Length: 0\r\n\r\n"
+            )
+
+        with self.assertRaises(SsrfBlockedError):
+            fetch_public_http_bytes(
+                "http://cdn.example.org/cover.png",
+                max_bytes=1024,
+                resolver=public_dns,
+                connector=fake_connector,
+            )
+
+        self.assertEqual(connections, [("93.184.216.34", 80)])
 
     def test_image_guard_blocks_svg_and_tracking_pixels(self) -> None:
         with self.assertRaises(UnsafeImageError):

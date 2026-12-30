@@ -1,11 +1,10 @@
 use crate::error::{ObolError, Result};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
+use argon2::password_hash::rand_core::{OsRng, RngCore};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use rand::rngs::OsRng;
-use rand::RngCore;
 use sha2::{Digest, Sha256, Sha512};
 use std::sync::RwLock;
 use subtle::ConstantTimeEq;
@@ -86,8 +85,7 @@ impl Keyring {
         let cipher = Aes256Gcm::new_from_slice(&key.0)
             .map_err(|e| ObolError::Crypto(e.to_string()))?;
 
-        let mut nonce_bytes = [0u8; 12];
-        OsRng.fill_bytes(&mut nonce_bytes);
+        let nonce_bytes = random_bytes(12);
         let nonce = Nonce::from_slice(&nonce_bytes);
         let ct = cipher
             .encrypt(
@@ -185,15 +183,17 @@ pub fn sha256_bytes(input: &[u8]) -> Vec<u8> {
 }
 
 pub fn random_token_hex(num_bytes: usize) -> String {
-    let mut buf = vec![0u8; num_bytes];
-    OsRng.fill_bytes(&mut buf);
-    hex::encode(buf)
+    hex::encode(random_bytes(num_bytes))
 }
 
 pub fn random_bytes(len: usize) -> Vec<u8> {
-    let mut buf = vec![0u8; len];
-    OsRng.fill_bytes(&mut buf);
-    buf
+    let mut out = Vec::with_capacity(len);
+    while out.len() < len {
+        let chunk = OsRng.next_u64().to_ne_bytes();
+        let take = (len - out.len()).min(chunk.len());
+        out.extend_from_slice(&chunk[..take]);
+    }
+    out
 }
 
 pub fn constant_time_eq_str(a: &str, b: &str) -> bool {

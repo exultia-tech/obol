@@ -11,7 +11,6 @@ base64.workspace = true
 chrono.workspace = true
 hex.workspace = true
 hmac.workspace = true
-rand.workspace = true
 serde.workspace = true
 sha2.workspace = true
 subtle.workspace = true
