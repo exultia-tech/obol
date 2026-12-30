@@ -4,7 +4,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use argon2::password_hash::rand_core::{OsRng, RngCore};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
 use sha2::{Digest, Sha256, Sha512};
 use std::sync::RwLock;
 use subtle::ConstantTimeEq;
@@ -129,7 +129,7 @@ impl Keyring {
 
     /// Keyed blind HMAC-SHA256 index for O(1) lookup of encrypted emails, IPs, or passkeys.
     pub fn blind_hmac(&self, namespace: &str, canonical_value: &str) -> Vec<u8> {
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.hmac_key)
+        let mut mac = <HmacSha256 as HmacKeyInit>::new_from_slice(&self.hmac_key)
             .expect("HMAC key is always 32 bytes");
         mac.update(namespace.as_bytes());
         mac.update(b":");
@@ -140,7 +140,7 @@ impl Keyring {
     /// Sign image proxy requests binding ALL parameters (bucket, width, height, URL)
     /// so attackers cannot tamper with resize dimensions without invalidating the MAC.
     pub fn sign_image_proxy(&self, bucket: &str, width: u16, height: u16, url: &str) -> String {
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.image_hmac_key)
+        let mut mac = <HmacSha256 as HmacKeyInit>::new_from_slice(&self.image_hmac_key)
             .expect("HMAC key is always 32 bytes");
         mac.update(format!("{bucket}:{width}x{height}:{url}").as_bytes());
         let tag = mac.finalize().into_bytes();
@@ -161,7 +161,7 @@ impl Keyring {
 
     /// Compute per-session CSRF token from session's CSRF secret and user ID.
     pub fn csrf_token(&self, session_csrf_secret: &[u8], user_id: i64) -> String {
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.session_secret)
+        let mut mac = <HmacSha256 as HmacKeyInit>::new_from_slice(&self.session_secret)
             .expect("HMAC key is always 32 bytes");
         mac.update(b"csrf:");
         mac.update(&user_id.to_be_bytes());
