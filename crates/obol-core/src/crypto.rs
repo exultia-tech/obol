@@ -86,10 +86,11 @@ impl Keyring {
             .map_err(|e| ObolError::Crypto(e.to_string()))?;
 
         let nonce_bytes = random_bytes(12);
-        let nonce = Nonce::from_slice(&nonce_bytes);
+        let nonce = Nonce::try_from(nonce_bytes.as_slice())
+            .map_err(|_| ObolError::Crypto("invalid nonce length".into()))?;
         let ct = cipher
             .encrypt(
-                nonce,
+                &nonce,
                 Payload {
                     msg: plaintext,
                     aad: aad.as_bytes(),
@@ -115,10 +116,11 @@ impl Keyring {
         let cipher = Aes256Gcm::new_from_slice(&key.0)
             .map_err(|e| ObolError::Crypto(e.to_string()))?;
 
-        let nonce = Nonce::from_slice(&blob[..12]);
+        let nonce = Nonce::try_from(&blob[..12])
+            .map_err(|_| ObolError::Crypto("invalid nonce length".into()))?;
         cipher
             .decrypt(
-                nonce,
+                &nonce,
                 Payload {
                     msg: &blob[12..],
                     aad: aad.as_bytes(),
@@ -206,9 +208,7 @@ fn derive_32(domain: &[u8], secret: &[u8]) -> [u8; 32] {
     h.update(b":");
     h.update(secret);
     let digest = h.finalize();
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&digest[..32]);
-    out
+    digest[..32].try_into().expect("SHA-512 digest is 64 bytes")
 }
 
 #[cfg(test)]
