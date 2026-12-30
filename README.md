@@ -59,4 +59,4 @@ cargo run -p obolctl -- unlock --url http://127.0.0.1:8080 --admin-token "$OBOL_
 
 ## License & Tooling Scope
 
-Obol is released as open-source tooling under the **GNU General Public License v3.0** (`LICENSE`). It is developed and distributed strictly as general-purpose software infrastructure for verifiable `.torrent`-based digital preservation, scientific dataset mirroring, and institutional archiving; the maintainers license only the tooling and assume no responsibility for how third-party operators deploy it or what content they choose to index.
+Obol is released as open-source tooling under the **Apache License, Version 2.0** (`LICENSE` and `NOTICE`). It is developed and distributed strictly as general-purpose software infrastructure for verifiable `.torrent`-based digital preservation, scientific dataset mirroring, and institutional archiving; the maintainers license only the tooling and assume no responsibility for how third-party operators deploy it or what content they choose to index.
