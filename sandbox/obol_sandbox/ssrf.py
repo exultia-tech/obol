@@ -105,6 +105,7 @@ def fetch_public_http_bytes(
         try:
             if parsed.scheme == "https":
                 ctx = ssl.create_default_context()
+                ctx.minimum_version = ssl.TLSVersion.TLSv1_2
                 sock = ctx.wrap_socket(sock, server_hostname=host)
             conn = http.client.HTTPConnection(host, port, timeout=timeout)
             conn.sock = sock
