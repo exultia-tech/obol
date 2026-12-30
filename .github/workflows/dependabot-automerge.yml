@@ -1,0 +1,140 @@
+name: Dependabot Auto-Merge
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions: {}
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Auto-merge Dependabot PR
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Wait for checks and auto-merge or rebase Dependabot PR
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import time
+
+          repo = os.environ["REPO"]
+          pr_num = os.environ["PR_NUMBER"]
+          head_sha = os.environ["HEAD_SHA"]
+          self_name = "Auto-merge Dependabot PR"
+          ok_conclusions = {"success", "skipped", "neutral"}
+
+          def gh_json(args: list[str]):
+              r = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+              if r.returncode != 0:
+                  return None, r.stderr.strip()
+              return json.loads(r.stdout or "null"), ""
+
+          def pr_state():
+              data, err = gh_json(["pr", "view", pr_num, "-R", repo, "--json", "state,mergeable,author"])
+              if data is None:
+                  print(f"WARN: failed reading PR #{pr_num}: {err}")
+                  return None
+              return data
+
+          def request_rebase():
+              subprocess.run(
+                  ["gh", "pr", "comment", pr_num, "-R", repo, "--body", "@dependabot rebase"],
+                  check=False,
+              )
+
+          time.sleep(30)
+          deadline = time.monotonic() + 25 * 60
+          saw_checks = False
+
+          while time.monotonic() < deadline:
+              st = pr_state()
+              if st is not None:
+                  if st.get("state") != "OPEN":
+                      print(f"PR #{pr_num} already {st.get('state')}; exiting.")
+                      sys.exit(0)
+                  login = str((st.get("author") or {}).get("login") or "").lower()
+                  if "dependabot" not in login:
+                      print(f"Refusing to auto-merge non-dependabot author: {login}")
+                      sys.exit(1)
+                  if st.get("mergeable") == "CONFLICTING":
+                      print(f"PR #{pr_num} is CONFLICTING; requesting @dependabot rebase.")
+                      request_rebase()
+                      sys.exit(0)
+
+              cr_data, err = gh_json(["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
+              if cr_data is None:
+                  print(f"WARN: check-runs query error: {err}")
+                  time.sleep(20)
+                  continue
+
+              runs = [r for r in (cr_data.get("check_runs") or []) if r.get("name") != self_name]
+              if not runs:
+                  if not saw_checks and time.monotonic() + 20 * 60 < deadline:
+                      print("No check-runs registered yet; waiting...")
+                      time.sleep(20)
+                      continue
+                  break
+
+              saw_checks = True
+              pending = [r["name"] for r in runs if r.get("status") != "completed"]
+              failed = [
+                  f"{r['name']}={r.get('conclusion')}"
+                  for r in runs
+                  if r.get("status") == "completed" and r.get("conclusion") not in ok_conclusions
+              ]
+              if failed:
+                  print(f"FAIL: Dependabot PR #{pr_num} has failing check(s): {failed}")
+                  sys.exit(1)
+              if not pending:
+                  print(f"All {len(runs)} check-run(s) passed for PR #{pr_num} ({head_sha[:8]}).")
+                  break
+              print(f"Waiting for {len(pending)} check-run(s): {pending[:6]}")
+              time.sleep(20)
+          else:
+              print(f"TIMEOUT waiting for check-runs on PR #{pr_num}")
+              sys.exit(1)
+
+          st = pr_state()
+          if st is None or st.get("state") != "OPEN":
+              print(f"PR #{pr_num} no longer open; done.")
+              sys.exit(0)
+          if st.get("mergeable") == "CONFLICTING":
+              print(f"PR #{pr_num} became CONFLICTING; requesting @dependabot rebase.")
+              request_rebase()
+              sys.exit(0)
+
+          m = subprocess.run(
+              ["gh", "pr", "merge", pr_num, "-R", repo, "--squash", "--delete-branch"],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          if m.returncode == 0:
+              print(f"Merged Dependabot PR #{pr_num} cleanly.")
+              sys.exit(0)
+          print(f"Merge failed ({m.stderr.strip()}); requesting @dependabot rebase.")
+          request_rebase()
+          sys.exit(0)
+          PY

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { apiRequest, notifyAuthChanged } from '$lib/api';
 	import { formatBytes } from '$lib/validation';
 
@@ -61,7 +61,7 @@
 	}
 
 	onMount(() => {
-		const initialQ = $page.url.searchParams.get('q') ?? '';
+		const initialQ = page.url.searchParams.get('q') ?? '';
 		if (initialQ) query = initialQ;
 		void loadCatalog();
 	});

@@ -1,0 +1,73 @@
+name: Obol CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: obol-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust workspace (test & build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Ensure Rust >= 1.85 for edition 2024
+        run: |
+          rustc --version || true
+          MINOR="$(rustc --version 2>/dev/null | sed -n 's/^rustc 1\.\([0-9]*\)\..*/\1/p' || echo 0)"
+          if [ "${MINOR:-0}" -lt 85 ]; then
+            rustup update stable --no-self-update
+            rustup default stable
+          fi
+          rustc --version
+          cargo --version
+      - name: Test workspace
+        run: cargo test --workspace --locked
+      - name: Build workspace
+        run: cargo build --workspace --locked
+
+  web:
+    name: Web frontend (check, test & build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Show Node/npm versions
+        run: |
+          node --version
+          npm --version
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck & Svelte check
+        run: npm run check
+      - name: Run tests
+        run: npm test
+      - name: Build production bundle
+        run: npm run build
+
+  sandbox:
+    name: Python sandbox tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sandbox
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
